@@ -1,0 +1,77 @@
+services:
+
+  backend:
+    build: ../backend
+    container_name: ts-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONPATH=/app
+    restart: unless-stopped
+    networks:
+      - ts-net
+
+  dashboard:
+    build: ../dashboard
+    container_name: ts-dashboard
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - ts-net
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: ts-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    restart: unless-stopped
+    networks:
+      - ts-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ts-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=threatsentinel
+      - GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+    volumes:
+      - grafana-storage:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - loki
+    restart: unless-stopped
+    networks:
+      - ts-net
+
+  engine:
+    build: ../engine
+    container_name: ts-engine
+    network_mode: "host"
+    environment:
+      - NETWORK_INTERFACE=eth0
+      - BACKEND_API_URL=http://localhost:8000
+      - PORT_SCAN_THRESHOLD=10
+      - TIME_WINDOW=10
+      - ANOMALY_THRESHOLD=2.0
+      - HONEYPOT_PORTS=23,21,3389,1433,3306
+      - WHITELIST_IPS=127.0.0.1,192.168.1.1
+      - ENABLE_GEOIP=true
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    restart: unless-stopped
+
+networks:
+  ts-net:
+    driver: bridge
+
+volumes:
+  grafana-storage:
